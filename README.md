@@ -7,19 +7,17 @@ When a property is added to an `lv_style_t` **after** the style has been attache
 
 ## Videos
 
+Same operation (tapping the button twice) in both clips, recorded on the hardware below.
+
+**Before the fix** — card 2 stays white, even though `image_recolor_opa` is set:
 
 https://github.com/user-attachments/assets/fd4c76b2-de83-4a79-baa9-ae261490ae2d
 
+**After the fix** — card 2 is recolored and follows the button together with the other two cards:
 
 https://github.com/user-attachments/assets/4639f9b0-acdf-4c46-b242-6dcef0ad4d91
 
-
-
-
-Recorded on the hardware below, same operation (tapping the button twice) in both clips.
-
-- [Before the fix](media/before.mp4) — card 2 stays white, even though `image_recolor_opa` is set.
-- [After the fix](media/after.mp4) — card 2 is recolored and follows the button together with the other two cards.
+The raw files are also kept in [`media/`](media).
 
 ## Hardware
 
