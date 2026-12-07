@@ -11,11 +11,19 @@ Same operation (tapping the button twice) in both clips, recorded on the hardwar
 
 **Before the fix** — card 2 stays white, even though `image_recolor_opa` is set:
 
-https://github.com/user-attachments/assets/fd4c76b2-de83-4a79-baa9-ae261490ae2d
+
+
+https://github.com/user-attachments/assets/7e15d286-e8ac-44b4-862b-3532c6bd0f16
+
+
 
 **After the fix** — card 2 is recolored and follows the button together with the other two cards:
 
-https://github.com/user-attachments/assets/4639f9b0-acdf-4c46-b242-6dcef0ad4d91
+
+
+https://github.com/user-attachments/assets/023b1104-a713-442b-8ff6-543aaac1b2cc
+
+
 
 The raw files are also kept in [`media/`](media).
 
