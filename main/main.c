@@ -7,9 +7,10 @@
  * LV_OBJ_STYLE_CACHE: the per-object property bitmaps are only built when a
  * style is added, so properties added later are never looked up.
  *
- * The screen shows three identical white images:
+ * The screen shows three identical white moon images:
  *   1) props set BEFORE add_style            -> works on stock and fixed LVGL
- *   2) props set AFTER add_style +
+ *   2) props set AFTER add_style (same
+ *      LV_STATE_USER_1 snippet as #10153) +
  *      lv_obj_refresh_style(..., PROP_ANY)   -> stock: stays WHITE
  *                                               fixed: recolored, follows button
  *   3) props set AFTER add_style +
@@ -22,6 +23,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -306,26 +308,59 @@ static void touch_init(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* Test image: an 8x8 solid-white RGB565 tile, zoomed to 160x160.      */
-/* A solid white image makes the recolored result a flat, obvious color.*/
+/* Test image: a white crescent, like the moon image used in #10153.   */
+/* The alpha channel keeps the recolored result in the shape of the    */
+/* moon, so a missing recolor is obvious (the image stays white).      */
 /* ------------------------------------------------------------------ */
-#define IMG_ZOOM        20      /* 8 px * 20 = 160 px */
+#define MOON_W          64
+#define MOON_SCALE      640     /* 64 px * 2.5 = 160 px on screen */
 #define CARD_W          300
 #define CARD_H          380
 #define CARD_Y          100
 
-static uint8_t white_px[8 * 8 * 2];
-static lv_image_dsc_t white_img = {
+static uint8_t moon_px[MOON_W * MOON_W * 4];
+static lv_image_dsc_t moon_img = {
     .header = {
         .magic = LV_IMAGE_HEADER_MAGIC,
-        .cf = LV_COLOR_FORMAT_RGB565,
-        .w = 8,
-        .h = 8,
-        .stride = 8 * 2,
+        .cf = LV_COLOR_FORMAT_ARGB8888,
+        .w = MOON_W,
+        .h = MOON_W,
+        .stride = MOON_W * 4,
     },
-    .data_size = sizeof(white_px),
-    .data = white_px,
+    .data_size = sizeof(moon_px),
+    .data = moon_px,
 };
+
+static void make_moon_image(void)
+{
+    /* Outer disk minus a shifted inner disk = crescent. */
+    const float cx1 = 32.0f, cy1 = 32.0f, r1 = 28.0f;
+    const float cx2 = 44.0f, cy2 = 26.0f, r2 = 26.0f;
+
+    for (int y = 0; y < MOON_W; y++) {
+        for (int x = 0; x < MOON_W; x++) {
+            float dx1 = x - cx1, dy1 = y - cy1;
+            float dx2 = x - cx2, dy2 = y - cy2;
+            float d1 = sqrtf(dx1 * dx1 + dy1 * dy1);
+            float d2 = sqrtf(dx2 * dx2 + dy2 * dy2);
+
+            /* 1 px anti-aliased edge for both circles. */
+            float a1 = r1 - d1 + 0.5f;
+            float a2 = d2 - r2 + 0.5f;
+            if (a1 > 1.0f) a1 = 1.0f;
+            if (a1 < 0.0f) a1 = 0.0f;
+            if (a2 > 1.0f) a2 = 1.0f;
+            if (a2 < 0.0f) a2 = 0.0f;
+            float a = a1 < a2 ? a1 : a2;
+
+            uint8_t *p = &moon_px[(y * MOON_W + x) * 4];
+            p[0] = 0xFF; /* B */
+            p[1] = 0xFF; /* G */
+            p[2] = 0xFF; /* R */
+            p[3] = (uint8_t)(a * 255.0f + 0.5f); /* A */
+        }
+    }
+}
 
 static const uint32_t COLOR_HEX[] = { 0xFFA500, 0x00E5FF, 0xFF4D8D }; /* orange, cyan, pink */
 static uint32_t color_idx;
@@ -367,8 +402,8 @@ static lv_obj_t *make_card(lv_obj_t *parent, int32_t x)
 static lv_obj_t *make_card_image(lv_obj_t *card)
 {
     lv_obj_t *img = lv_image_create(card);
-    lv_image_set_src(img, &white_img);
-    lv_image_set_scale(img, 256 * IMG_ZOOM);
+    lv_image_set_src(img, &moon_img);
+    lv_image_set_scale(img, MOON_SCALE);
     lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 60);
     return img;
 }
@@ -388,7 +423,7 @@ static void toggle_color_cb(lv_event_t *e)
      *    lv_obj_refresh_style(). Stock LVGL 9.3.0 does not refresh its style
      *    cache here, so the image never changes color. */
     lv_style_set_image_recolor(&st_after, c);
-    lv_obj_refresh_style(img_after, 0, LV_STYLE_PROP_ANY);
+    lv_obj_refresh_style(img_after, LV_PART_MAIN, LV_STYLE_PROP_ANY);
 
     /* 3) The documented workaround: report the change so every object using
      *    the style refreshes its cache. Works on stock and fixed LVGL. */
@@ -411,7 +446,7 @@ static void create_test_ui(void)
                "LVGL issue #10153: lv_image ignores style properties set after lv_obj_add_style()",
                0, 12, DISPLAY_WIDTH, NULL, lv_color_white());
     make_label(screen,
-               "WHITE square = the image is not recolored        COLORED square = the property is applied",
+               "WHITE moon = the image is not recolored        COLORED moon = the property is applied",
                0, 48, DISPLAY_WIDTH, NULL, lv_color_hex(0x94A3B8));
 
     /* -------- shared styles -------- */
@@ -436,18 +471,21 @@ static void create_test_ui(void)
     make_label(card1, "lv_obj_add_style(img, &style, 0)", 0, 336, CARD_W, NULL,
                lv_color_hex(0x94A3B8));
 
-    /* -------- card 2: the bug -------- */
+    /* -------- card 2: the bug, exactly as in issue #10153 -------- */
     lv_obj_t *card2 = make_card(screen, 362);
     img_after = make_card_image(card2);
-    lv_obj_add_style(img_after, &st_after, 0);
-    lv_style_set_image_recolor(&st_after, c);
-    lv_style_set_image_recolor_opa(&st_after, LV_OPA_COVER);
-    lv_obj_refresh_style(img_after, 0, LV_STYLE_PROP_ANY);
-    make_label(card2, "2) props AFTER add_style +\nrefresh_style(PROP_ANY)", 0, 232, CARD_W,
-               NULL, lv_color_white());
+    /* The reporter uses a dummy state so his style wins over the theme. */
+    lv_obj_add_state(img_after, LV_STATE_USER_1);
+    lv_obj_add_style(img_after, &st_after, LV_PART_MAIN | LV_STATE_USER_1);
+    lv_style_set_image_recolor(&st_after, lv_color_hex(0x000000));
+    lv_style_set_image_recolor_opa(&st_after, LV_OPA_100);
+    /* The notification the reporter is missing: updates the style cache. */
+    lv_obj_refresh_style(img_after, LV_PART_MAIN, LV_STYLE_PROP_ANY);
+    make_label(card2, "2) props AFTER add_style\n(LV_STATE_USER_1, as in #10153)", 0, 226,
+               CARD_W, NULL, lv_color_white());
     make_label(card2, "stock: stays WHITE forever\nfixed: recolored + follows button", 0, 292,
                CARD_W, NULL, lv_color_hex(0xF59E0B));
-    make_label(card2, "refresh_style(img, 0, PROP_ANY)", 0, 336, CARD_W, NULL,
+    make_label(card2, "recolor = black, opa = LV_OPA_100", 0, 340, CARD_W, NULL,
                lv_color_hex(0x94A3B8));
 
     /* -------- card 3: documented workaround -------- */
@@ -479,8 +517,8 @@ static void create_test_ui(void)
 
 void app_main(void)
 {
-    /* Fill the white image used by all three cards. */
-    memset(white_px, 0xFF, sizeof(white_px));
+    /* Build the white moon image used by all three cards. */
+    make_moon_image();
 
     panel_power_init();
     mipi_display_init();

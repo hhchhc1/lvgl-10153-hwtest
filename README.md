@@ -27,10 +27,10 @@ The raw files are also kept in [`media/`](media).
 
 ## Demo
 
-Three identical white images, each with its own style:
+Three identical white moon images, each with its own style:
 
 1. **props before `lv_obj_add_style()`** — control, works on stock and fixed LVGL.
-2. **props after `lv_obj_add_style()` + `lv_obj_refresh_style(..., LV_STYLE_PROP_ANY)`** — stock LVGL 9.3.0 keeps the image white forever; with the fix it is recolored and follows the button.
+2. **props after `lv_obj_add_style()` + `lv_obj_refresh_style(..., LV_STYLE_PROP_ANY)`** — same `LV_PART_MAIN | LV_STATE_USER_1` selector and `recolor = black, opa = LV_OPA_100` as the snippet in #10153. Stock LVGL 9.3.0 keeps the image white forever; with the fix it is recolored and follows the button.
 3. **props after `lv_obj_add_style()` + `lv_obj_report_style_change()`** — documented workaround, works on both builds.
 
 Tap the button to change the recolor color of the shared styles.
